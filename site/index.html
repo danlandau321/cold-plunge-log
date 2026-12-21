@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Cold plunge log</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f5269">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data: https://tile.openstreetmap.org;connect-src 'self' https://script.google.com https://script.googleusercontent.com https://api.open-meteo.com https://archive-api.open-meteo.com">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+
+<style>
+@font-face{font-family:'National Park';font-weight:400;font-display:swap;src:url(font-400.woff2)}
+@font-face{font-family:'National Park';font-weight:600;font-display:swap;src:url(font-600.woff2)}
+@font-face{font-family:'National Park';font-weight:800;font-display:swap;src:url(font-800.woff2)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c2a33);--ink:light-dark(#08262f,#eef8fa);--dim:light-dark(#48636c,#a5c1c9);--line:light-dark(#d5e2e6,#234650);--soft:light-dark(#e6f3f6,#143a45);--deep:#063441;--red:#d63a1c;--time:light-dark(#d9480f,#e8693a);--water:light-dark(#0b7fab,#2b9fc9);--air:light-dark(#7a4fd0,#9673e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "National Park","Avenir Next",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:0;background:none;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--water);outline-offset:2px}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;overflow-x:clip}
+.in{max-width:760px;margin:auto;padding:calc(20px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) 36px max(18px,env(safe-area-inset-left,0px))}
+h1{font-size:34px;line-height:1.05;margin:0 0 16px;font-weight:800}h2{font-size:20px;margin:28px 0 8px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--soft);border-radius:14px;padding:4px}
+.seg button{border-radius:10px;font-weight:600;padding:4px 6px;line-height:1.15}.seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.big{background:var(--red);color:#fff;font-weight:800;font-size:22px;border-radius:18px;min-height:64px;width:100%}
+.txt{text-decoration:underline;text-underline-offset:4px;padding:0 8px;font-weight:600}
+nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--deep);color:#fff;padding-bottom:calc(env(safe-area-inset-bottom,0px) + var(--badge,0px));z-index:2}
+nav button{min-height:56px;font-weight:600;color:#b9d9e0}nav [aria-current=page]{color:#fff;box-shadow:inset 0 4px #ff6a4a}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<style>
+.sky{position:relative;height:calc(150px + env(safe-area-inset-top,0px));background:linear-gradient(#0f5269,#2a8197 75%,#4a9fae);border-bottom:22px solid #0f5f76}
+.sky>svg:first-child{position:absolute;left:0;bottom:0;width:100%;height:100px}
+#swim{position:absolute;left:50%;margin-left:-29px;bottom:-14px;overflow:visible}
+#bob{animation:b 2.6s ease-in-out infinite alternate}@keyframes b{to{transform:translateY(4px)}}
+#add .in{padding-top:18px}form{display:grid;gap:16px}form .two+.hint{min-height:22px}form h1{margin:0}
+input{border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:9px 12px;min-height:52px;width:100%;font-size:17px}
+input[type=datetime-local]{-webkit-appearance:none;appearance:none}
+.lab{font-weight:600;margin-bottom:6px;display:block}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.unit{position:relative}.unit input{padding-right:50px;font-size:24px;font-weight:800;-moz-appearance:textfield}.unit input::-webkit-inner-spin-button{display:none}.unit span{position:absolute;right:14px;top:14px;color:var(--dim)}
+.mini{font-size:15px;font-weight:600;color:var(--dim);text-decoration:underline;text-underline-offset:3px;padding:0 10px 0 0}
+#err{color:light-dark(#b3260b,#ff9a83);font-weight:600;margin:0}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(70px + env(safe-area-inset-bottom,0px) + var(--badge,0px));margin:auto;max-width:420px;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 16px;z-index:6;display:flex;justify-content:space-between;align-items:center;min-height:52px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick button{background:var(--soft);border-radius:12px;padding:0 14px;font-weight:600}
+.hint{color:var(--dim);font-size:15px;margin:6px 0 0}.hint .mini{min-height:36px}
+.card{background:var(--soft);border-radius:14px;padding:14px 16px;margin:0 0 16px}.card p{margin:0 0 10px}
+.map{height:280px;border-radius:14px;overflow:hidden;z-index:0;font:inherit;background:var(--soft)}#pmap{margin-top:10px}
+.pin{background:var(--red);color:#fff;border:2px solid #fff;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 1px 4px #0006}
+.leaflet-popup-content{font:15px/1.4 "National Park",system-ui,sans-serif;color:#08262f}.leaflet-popup-content b{display:block;font-size:17px}
+.namer{display:grid;grid-template-columns:1fr auto;gap:8px}
+.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+</style>
+<section class="view" id="add" aria-label="Add a session">
+ <div class="sky">
+  <svg viewBox="0 0 800 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+   <path d="M0 96C90 40 150 34 230 74S390 20 480 52s150 60 320 4v94H0z" fill="#7fc0ca"/>
+   <path d="M150 48c22-6 46 4 80 26-24-4-34 8-52 0s-16-14-28-26zM480 52c-30-16-58-20-92-8 20 2 26 14 46 10s26 4 46-2z" fill="#eaf6f8"/>
+   <path d="M0 118c120-26 220-22 330-6s300-22 470 0v38H0z" fill="#dff0f3"/>
+   <path id="trees" fill="#0b4152"/>
+   <path d="M0 140c160-14 280-4 420-2s260-12 380 0v10H0z" fill="#fff"/>
+  </svg>
+<svg id="swim" width="58" height="60" viewBox="0 0 58 60"><g id="bob"><circle cx="29" cy="8" r="6" fill="#fff"/><path d="M14 28a15 15 0 0130 0z" fill="#ff6a4a"/><path d="M33 14a15 15 0 0111 14h-9z" fill="#d63a1c"/><rect x="12" y="25" width="34" height="8" rx="4" fill="#fff"/><path d="M15 33h28v6a14 14 0 01-28 0z" fill="#f2c5a0"/><path d="M36 33h7v6a14 14 0 01-9 13c3-5 3-12 2-19z" fill="#d9a07a"/><circle cx="24" cy="39" r="1.8" fill="#063441"/><circle cx="34" cy="39" r="1.8" fill="#063441"/><path d="M26 45h6" stroke="#063441" stroke-width="2" stroke-linecap="round"/></g><path d="M0 50q7-5 14.500 0t14.500 0 14.500 0 14.500 0v10H0z" fill="#0f5f76"/><path d="M0 50q7-5 14.500 0t14.500 0 14.500 0 14.500 0" fill="none" stroke="#8fd0da" stroke-width="3"/></svg>
+ </div>
+ <div class="in">
+ <div class="card" id="ask" hidden><p><b>Connect this device to your Google Sheet?</b></p><p>Your sessions will be copied to that Sheet, and any already in it will appear here.</p><div class="pick"><button id="askyes" style="background:var(--red);color:#fff">Connect</button><button id="askno">Not now</button></div></div>
+ <form id="form" novalidate>
+  <div class="row" id="edhead" hidden><h1>Edit session</h1><button class="txt" type="button" id="cancel">Cancel</button></div>
+  <div class="seg" id="skind" role="group" aria-label="Type"></div>
+  <div><span class="lab">Time in the cold</span><div class="two"><div class="unit"><input id="mm" type="number" inputmode="numeric" min="0" aria-label="Minutes"><span>min</span></div><div class="unit"><input id="ss" type="number" inputmode="numeric" min="0" max="59" aria-label="Seconds"><span>sec</span></div></div></div>
+  <div class="two">
+   <div><label class="lab" for="water">Water temp</label><div class="unit"><input id="water" type="number" step="any" inputmode="decimal"><span class="u"></span></div><button type="button" class="mini" data-last="water"></button><p class="hint" id="beat" aria-live="polite" hidden></p></div>
+   <div id="airbox"><label class="lab" for="air">Feels like</label><div class="unit"><input id="air" type="number" step="any" inputmode="decimal"><span class="u"></span></div><button type="button" class="mini" id="neg">Below zero</button></div>
+  </div>
+  <p class="hint" id="airsay" style="margin-top:-10px"><span id="airtxt" aria-live="polite"></span> <button type="button" class="mini" id="wxgo"></button></p>
+  <div><span class="lab">Place (optional)</span>
+   <div class="pick" id="places"></div>
+   <div class="namer" id="namer" hidden><input id="pname" maxlength="80" placeholder="Name it, like Home" aria-label="Place name" autocomplete="off"><button type="button" class="btn" id="punset">Remove</button></div>
+   <p class="hint" id="psay" hidden></p><div class="map" id="pmap" hidden></div>
+  </div>
+  <div id="now"><b>When:</b><button type="button" class="txt" id="chg" aria-label="When: now. Tap to change">now</button></div>
+  <div id="wbox"><label class="lab" for="when">When</label><input id="when" type="datetime-local"></div>
+  <p id="err" role="alert" hidden></p>
+  <button class="big" type="submit">Save</button>
+  <button class="txt" type="button" id="del">Delete this session</button>
+ </form>
+ <button class="btn" id="install" style="width:100%;margin-top:18px" hidden>Install on this phone</button></div>
+</section>
+<style>
+#recs{list-style:none;margin:0;padding:0}#recs li{display:grid;grid-template-columns:74px 1fr auto;gap:12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}#recs b{font-size:26px;line-height:1.1;font-weight:800}#recs small{font-size:15px;color:var(--dim)}
+#read{background:var(--soft);border-radius:14px;padding:10px 14px;margin:14px 0 6px;min-height:68px}#read strong{display:block}
+#chart{display:block;width:100%;touch-action:pan-y;cursor:crosshair}#chart text{fill:var(--dim);font-size:13px}#chart .t{fill:var(--ink);font-size:16px;font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--dim);font-size:15px;margin:8px 0}.key svg{width:12px;height:12px;margin-right:6px;fill:var(--dim)}
+.f{display:grid;gap:8px;margin-top:20px}
+</style>
+<section class="view" id="trends" aria-label="Graph" hidden><div class="in">
+ <h1>Graph</h1>
+ <div class="f"><div class="seg" id="ftype" role="group" aria-label="Filter by type"></div><div class="seg" id="frange" role="group" aria-label="Time range"></div></div>
+ <div id="read" aria-live="polite"></div>
+ <svg id="chart" tabindex="0" role="img" aria-label="Time in the cold, water temperature and feels-like air temperature for each session. Use the left and right arrow keys to move between sessions. Every value is also in History."></svg>
+ <div class="key" id="key"></div>
+ <p class="hint" id="count"></p>
+ <h2>Records</h2><ul id="recs"></ul><p class="hint" id="rsay"></p>
+ <h2>Where</h2><p class="hint" id="nomap" style="margin:0">Add a place to a session and it will show up here.</p><div class="map" id="map" hidden></div>
+</div></section>
+<style>
+#list{display:grid}#list h2{border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:0}
+.it{display:grid;grid-template-columns:78px 1fr auto;gap:2px 12px;text-align:left;padding:12px 0;border-bottom:1px solid var(--line);width:100%;align-items:baseline}
+.it b{font-size:26px;line-height:1;font-weight:800;grid-row:span 2}.it small{font-size:15px;color:var(--dim);grid-column:2/4}.it em{font-style:normal;font-weight:600}
+.set{border-top:2px solid var(--ink);margin-top:36px;padding-top:4px}.set .r{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;min-height:60px}.set .seg{width:150px}
+.btn{background:var(--soft);border-radius:12px;padding:0 16px;font-weight:600}#net{background:var(--soft);padding:10px 14px;border-radius:12px;margin:0 0 14px}
+</style>
+<section class="view" id="log" aria-label="History" hidden><div class="in">
+ <h1>History</h1>
+ <p id="net" hidden></p>
+ <div id="list"></div><button class="btn" id="older" hidden>Show older</button>
+ <div class="set"><h2 style="margin-top:12px">Settings</h2>
+  <div class="r"><span>Temperature</span><div class="seg" id="unit" role="group" aria-label="Temperature unit"></div></div>
+  <div class="r"><span>Your data as a spreadsheet file</span><div class="pick"><button class="btn" id="csv">Export</button><button class="btn" id="imp">Import</button></div><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+  <h2>Google Sheet</h2><p id="sst" aria-live="polite" style="margin:0 0 10px"></p>
+  <form id="cform"><div><label class="lab" for="curl">Web app URL</label><input id="curl" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div><div><label class="lab" for="ckey">Connection key</label><input id="ckey" autocomplete="off"></div><p id="cerr" role="alert" hidden style="margin:0;font-weight:600"></p><button class="btn">Connect</button></form>
+  <div class="pick" id="cbtn" hidden><button class="btn" id="snow">Sync now</button><button class="btn" id="qr">Connect another device</button><button class="btn" id="cut">Disconnect</button></div>
+  <div id="qrbox" hidden><p>Scan this with your phone’s camera. The code contains your key, so don’t share it.</p><div id="qrpic" style="background:#fff;padding:14px;border-radius:12px;max-width:300px"></div></div>
+  <p class="hint" style="margin-top:28px">Weather data by <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo.com</a>. Maps from OpenStreetMap.</p>
+ </div>
+</div></section>
+</main>
+<nav aria-label="Main"><button data-v="add">Add</button><button data-v="trends">Graph</button><button data-v="log">History</button></nav>
+<div id="toast" role="status" hidden><span id="tmsg"></span><button class="txt" id="undo">Undo</button></div>
+<script src="leaflet.js"></script><script src="qrcode.js"></script>
+<script>{
+const $=i=>document.getElementById(i),KIND={plunge:'Cold plunge',shower:'Cold shower',lake:'Lake'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem('cp.'+k))??d}catch{return d}},put=(k,v)=>{try{v==null?localStorage.removeItem('cp.'+k):localStorage.setItem('cp.'+k,JSON.stringify(v))}catch{}};
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'),kind=k=>KIND[k]?k:'plunge';
+const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+// ---- data: everything lives on this phone; "dirty" marks what the Sheet hasn't got yet
+let rows=get('rows',{}),dirty=get('dirty',{}),conn=get('conn',null),synced=get('synced',0),prefs={unit:'F',...get('prefs',{})},all=[],busy=false,serr='';
+const F=()=>prefs.unit!=='C',show=f=>f==null?null:Math.round((F()?f:(f-32)/1.8)*10)/10,toF=v=>F()?v:v*1.8+32,deg=f=>f==null?'–':show(f)+'°';
+const clean=(id,d)=>{const lat=num(d.lat),lon=num(d.lon),geo=lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180,sh=kind(d.kind)==='shower';return{id,kind:kind(d.kind),at:num(d.at)??0,secs:num(d.secs)??0,water:num(d.water),air:sh?null:num(d.air),src:!sh&&(d.src==='weather'||d.src==='me')?d.src:null,place:geo?String(d.place??'').slice(0,80):'',lat:geo?lat:null,lon:geo?lon:null,upd:num(d.upd)??0,...(d.wx?{wx:d.wx}:{})}};
+const store=()=>{put('rows',rows);put('dirty',dirty)};
+function merge(){all=Object.entries(rows).map(([i,d])=>clean(i,d)).sort((a,b)=>b.at-a.at);draw()}
+function write(id,d){if(d===null){delete rows[id];dirty[id]='del'}else{const upd=Date.now();rows[id]=clean(id,{...d,upd});dirty[id]=upd+Math.random()}store();merge();status();later()}
+let lt;const later=()=>{clearTimeout(lt);lt=setTimeout(sync,400)};
+async function call(c,up,del){let r;try{r=await fetch(c.u,{method:'POST',body:JSON.stringify({key:c.k,up,del}),signal:AbortSignal.timeout(40000)})}catch{throw Error(navigator.onLine?'Couldn’t reach the Sheet. If this keeps happening, check that the script’s access is set to Anyone.':'offline')}
+ let j;try{j=await r.json()}catch{throw Error('The Sheet sent back something unexpected. Check the web app URL.')}
+ if(j.error)throw Error(j.error==='key'?'The connection key doesn’t match.':'The Sheet script had a problem: '+String(j.error).slice(0,140));if(!Array.isArray(j.rows))throw Error('The Sheet sent back something unexpected.');return j.rows}
+async function sync(){
+ await fillAir();if(!conn||busy)return;busy=true;serr='';status();
+ try{const sent={...dirty},ids=Object.keys(sent),got=await call(conn,ids.filter(i=>sent[i]!=='del'&&rows[i]).map(i=>rows[i]),ids.filter(i=>sent[i]==='del'));
+  for(const i of ids)if(dirty[i]===sent[i])delete dirty[i];
+  const mine=Object.keys(rows).filter(i=>!dirty[i]);
+  if(!got.length&&mine.length){for(const i of mine)dirty[i]=1;store();later()} // an emptied Sheet never wipes the phone
+  else{const n={};for(const r of got){if(!r||!r.id||dirty[r.id])continue;const old=rows[r.id];n[r.id]=clean(String(r.id),{...r,wx:r.air==null?old?.wx:undefined})}for(const i in dirty)if(rows[i])n[i]=rows[i];rows=n;store()}
+  synced=Date.now();put('synced',synced);merge()
+ }catch(e){serr=e.message==='offline'?'':e.message}finally{busy=false;status()}
+ if(!serr&&navigator.onLine&&Object.keys(dirty).length)later();
+}
+function status(){const n=Object.keys(dirty).length,p=n+(n>1?' changes are':' change is');
+ $('cform').hidden=!!conn;$('cbtn').hidden=!conn;if(!conn)$('qrbox').hidden=true;
+ $('sst').textContent=!conn?'Not connected. Your log is saved on this device only.':busy?'Syncing…':serr||(n?p+' waiting to sync.':synced?'Up to date as of '+new Date(synced).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'.':'Connected.');
+ const t=!conn?(all.length?'Saved on this device only. Connect your Google Sheet below to back it up.':''):serr||(n&&!busy?p+' saved here and will reach your Sheet when you’re online.':'');$('net').textContent=t;$('net').hidden=!t}
+addEventListener('online',()=>{sync();autoAir()});document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();if(Date.now()-hereAt>6e5){here=null;if(!f.id&&!f.place)autoAir()}}});setInterval(()=>{if(!document.hidden&&(Object.keys(dirty).length||all.some(s=>s.wx)))sync()},60000);
+function savePrefs(){put('prefs',prefs);draw()}
+// ---- weather: Open-Meteo, looked up for the time and place of the session
+async function wx(lat,lon,at){
+ const q=`latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&temperature_unit=fahrenheit&timeformat=unixtime`,j=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('weather');return r.json()};
+ const api='https://api.open-meteo.com/v1/forecast?',old='https://archive-api.open-meteo.com/v1/archive?',age=Date.now()-at;
+ if(age<18e5)return num((await j(api+q+'&current=apparent_temperature')).current?.apparent_temperature);
+ const iso=t=>new Date(t).toISOString().slice(0,10),h=(await j((age<80*864e5?api:old)+q+`&hourly=apparent_temperature&start_date=${iso(at-36e5)}&end_date=${iso(at+36e5)}`)).hourly,t=at/1000,i=h.time.findIndex((x,i)=>x<=t&&h.time[i+1]>t);
+ if(i<0)return null;const a=num(h.apparent_temperature[i]),b=num(h.apparent_temperature[i+1]);return a==null||b==null?a??b:Math.round((a+(b-a)*(t-h.time[i])/3600)*10)/10
+}
+let filling=false;async function fillAir(){if(filling||!navigator.onLine)return;filling=true;try{for(const s of all.filter(s=>s.wx&&s.air==null)){let v;try{v=await wx(s.wx[0],s.wx[1],s.at)}catch{continue}if(v!=null&&rows[s.id]?.wx&&rows[s.id].at===s.at){const{wx:_,...d}=rows[s.id];write(s.id,{...d,air:v,src:'weather'})}}}finally{filling=false}}
+let here=null,hereAt=0,geoP=null;
+const geo_=()=>here&&Date.now()-hereAt<6e5?Promise.resolve(here):geoP??=new Promise((y,n)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{here=[p.coords.latitude,p.coords.longitude];hereAt=Date.now();y(here)},n,{enableHighAccuracy:true,timeout:15000,maximumAge:300000}):n({code:2})).finally(()=>geoP=null);
+const allowed=async()=>{try{return(await navigator.permissions.query({name:'geolocation'})).state}catch{return'prompt'}};
+// ---- small helpers
+const seg=(id,opts,cur,fn)=>{const el=$(id);el.innerHTML=opts.map(([v,l])=>`<button type="button" data-k="${v}" aria-pressed="${v===cur}">${l}</button>`).join('');el.onclick=e=>{const b=e.target.closest('button');if(!b)return;for(const x of el.children)x.setAttribute('aria-pressed',x===b);fn(b.dataset.k)}};
+const kinds=Object.entries(KIND),local=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
+const day=(t,o)=>new Date(t).toLocaleDateString(undefined,o);
+let tt;function toast(m,undo){$('tmsg').textContent=m;$('undo').hidden=!undo;$('undo').onclick=()=>{undo();$('toast').hidden=true};$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,undo?6000:1800)}
+function view(v){for(const b of document.querySelectorAll('nav button')){const on=b.dataset.v===v;on?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');$(b.dataset.v).hidden=!on}draw()}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)view(b.dataset.v)};
+// ---- entry form; the draft is kept so a reload mid-entry loses nothing
+const fresh=()=>({kind:get('kind','plunge'),mode:'auto'});let f=get('draft',null)||fresh();
+if(f.u&&f.u!==prefs.unit){delete f.t_water;delete f.t_air}if(!f.id&&f.mode==='auto')delete f.t_air;
+const keep=()=>put('draft',{...f,u:prefs.unit}),last=k=>all.find(s=>s[k]!=null&&s.kind===f.kind&&s.id!==f.id)?.[k]??null;
+function fill(){
+ seg('skind',kinds,f.kind,k=>{f.kind=k;hints();keep();if(!f.id)autoAir()});
+ $('edhead').hidden=$('del').hidden=!f.id;$('err').hidden=true;
+ $('mm').value=f.mm??(f.secs!=null?Math.floor(f.secs/60):'');$('ss').value=f.ss??(f.secs!=null?f.secs%60:'');
+ for(const k of['water','air'])$(k).value=f['t_'+k]??show(f[k]??null)??'';
+ const w=f.when??(f.id?local(f.at):null);$('when').value=w??'';$('wbox').hidden=w==null;$('now').hidden=w!=null;say('');placeUI();hints()
+}
+function hints(){for(const u of document.querySelectorAll('.u'))u.textContent='°'+prefs.unit;
+ const v=last('water'),b=document.querySelector('[data-last]');b.hidden=v==null||$('water').value!=='';b.textContent='Last: '+deg(v);beat();
+ const a=$('air').value,sh=f.kind==='shower';$('airbox').hidden=$('airsay').hidden=sh;$('neg').hidden=!(f.mode==='me'&&a!==''&&+a>0&&+a<=(F()?20:30));
+ $('wxgo').hidden=f.mode==='auto'&&!wantGo;$('wxgo').textContent=f.mode==='me'?'Use the weather instead':'Fill in from the weather'}
+let wantGo=false,sq=0;const say=(t,go=false)=>{$('airtxt').textContent=t;wantGo=go;hints()};
+const when=()=>f.when!=null?new Date(f.when).getTime():f.at??Date.now();
+async function autoAir(ask){
+ if(f.kind==='shower'||f.mode!=='auto')return;const n=++sq,ok=()=>n===sq&&f.mode==='auto'&&f.kind!=='shower';
+ let c=f.place?[f.place.lat,f.place.lon]:null;
+ if(!c){if(f.id)return say('Pick a place below to look up the weather.');
+  const p=ask?'granted':await allowed();if(!ok())return;
+  if(p==='denied')return say('Location is off for this app. Type the temp, or pick a place below.');
+  if(p!=='granted')return say('',true);
+  say('Finding your location…');try{c=await geo_()}catch(e){if(ok())say(e.code===1?'Location is off for this app. Type the temp, or pick a place below.':'Couldn’t find your location. Type the temp, or pick a place below.',e.code!==1);return}if(!ok())return}
+ say('Checking the weather…');
+ try{const v=await wx(c[0],c[1],Math.min(when(),Date.now()));if(!ok())return;if(v==null)throw 0;$('air').value=show(v);read();say('What it feels like '+(f.place?'at this place':'where you are')+', from the weather. Type over it if it’s off.')}
+ catch{if(!ok())return;$('air').value='';read();say(navigator.onLine?'Couldn’t get the weather. Save anyway and it will fill in later.':'No signal. Save anyway and it will fill in later.',true)}
+}
+$('wxgo').onclick=()=>{f.mode='auto';$('air').value='';read();autoAir(true)};
+function read(){f.mm=$('mm').value;f.ss=$('ss').value;f.t_water=$('water').value;f.t_air=$('air').value;hints();keep()}
+const reset=()=>{sq++;f=fresh();put('draft',null);fill();autoAir()},edit=s=>{sq++;f={...s,mode:s.src==='weather'||s.wx?'auto':'me',place:s.lat!=null?{name:s.place,lat:s.lat,lon:s.lon,known:1}:null};fill();keep();view('add');$('add').scrollTop=0;if(s.src==='weather')say('From the weather. Type over it if it’s off.')};
+document.querySelector('[data-last]').onclick=()=>{$('water').value=show(last('water'));read()};
+$('neg').onclick=()=>{$('air').value=-$('air').value;read()};
+$('chg').onclick=()=>{f.when=local(Date.now());read();$('when').value=f.when;$('wbox').hidden=false;$('now').hidden=true;$('when').focus()};
+$('form').oninput=e=>{const i=e.target.id;if(i==='when')f.when=$('when').value;if(i==='pname'&&f.place)f.place.name=$('pname').value;if(i==='air'){f.mode='me';sq++;say('')}read()};
+$('when').onchange=()=>autoAir();
+$('cancel').onclick=()=>{reset();view('log')};
+$('del').onclick=()=>{const id=f.id,o=rows[id];reset();view('log');if(!o)return;write(id,null);toast('Session deleted',()=>write(id,o))};
+$('form').onsubmit=e=>{e.preventDefault();read();
+ const secs=Math.round((+f.mm||0)*60+(+f.ss||0)),bad=m=>{$('err').textContent=m;$('err').hidden=false;$('err').scrollIntoView({block:'center'})};
+ if(!(secs>0&&secs<=14400))return bad('Enter how long you were in.');
+ const T=k=>f['t_'+k]===''?null:Math.round(toF(+f['t_'+k])*100)/100,w=T('water'),sh=f.kind==='shower',a=sh?null:T('air');
+ if(w!=null&&!(w>=25&&w<=110))return bad('Check the water temperature. It looks out of range for °'+prefs.unit+'.');
+ if(a!=null&&!(a>=-60&&a<=130))return bad('Check the feels-like temperature. It looks out of range for °'+prefs.unit+'.');
+ const at=when();if(!isFinite(at))return bad('Enter a date and time.');if(at>Date.now()+6e4)return bad('That time is in the future.');
+ const id=f.id||Date.now().toString(36)+Math.random().toString(36).slice(2,8),p=f.place,auto=!sh&&a==null&&f.mode==='auto',c=p?[p.lat,p.lon]:f.id?f.wx:here;
+ if(p){p.name=p.name.trim();for(const s of all)if(s.id!==id&&s.lat===p.lat&&s.lon===p.lon&&s.place!==p.name)write(s.id,{...rows[s.id],place:p.name})}
+ put('kind',f.kind);write(id,{kind:f.kind,at,secs,water:w,air:a,src:a==null?null:f.mode==='auto'?'weather':'me',place:p?.name??'',lat:p?.lat??null,lon:p?.lon??null,...(auto&&c?{wx:c}:{})});
+ if(auto&&!c&&geoP)geoP.then(q=>{if(rows[id]&&rows[id].air==null)write(id,{...rows[id],wx:q})}).catch(()=>{});
+ document.activeElement?.blur();reset();sel=id;view('trends');toast('Saved')};
+// ---- places
+const dist=(a,b,c,d)=>Math.hypot((a-c)*111320,(b-d)*111320*Math.cos(a*Math.PI/180));
+function places(){const m=new Map();for(const s of all){if(s.lat==null)continue;const k=s.place?'n'+s.place.toLowerCase():s.lat.toFixed(3)+','+s.lon.toFixed(3),g=m.get(k);g?g.list.push(s):m.set(k,{name:s.place,lat:s.lat,lon:s.lon,list:[s]})}return[...m.values()].sort((a,b)=>b.list.length-a.list.length)}
+const known=()=>places().filter(p=>p.name),recent=()=>known().filter(p=>p.list.some(s=>Date.now()-s.at<7*864e5)).slice(0,6); // buttons last a week; the names stay on past sessions
+let pmap=null,ppin=null;
+const tiles=m=>L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m);
+const icon=(n,z)=>L.divIcon({className:'pin',html:String(+n||''),iconSize:[z,z]});
+function placeUI(){const p=f.place;$('places').hidden=!!p;$('namer').hidden=!p;$('psay').hidden=true;$('pmap').hidden=true;
+ if(p)$('pname').value=p.name;else $('places').innerHTML=recent().map((k,i)=>`<button type="button" data-i="${i}">${esc(k.name)}</button>`).join('')+'<button type="button" data-i="here">Where I am now</button><button type="button" data-i="map">Pick on a map</button>'}
+const psay=t=>{$('psay').textContent=t;$('psay').hidden=!t};
+$('places').onclick=async e=>{const i=e.target.closest('button')?.dataset.i;if(i==null)return;const set=p=>{f.place=p;placeUI();keep();if(!f.id||f.mode==='auto')autoAir()};
+ if(i==='here'){psay('Finding your location…');const cur=f;try{const[a,b]=await geo_();if(f!==cur||f.place)return;const k=known().find(k=>dist(k.lat,k.lon,a,b)<150);set(k?{name:k.name,lat:k.lat,lon:k.lon}:{name:'',lat:+a.toFixed(5),lon:+b.toFixed(5)})}catch(x){psay(x.code===1?'Location is off for this app. Turn it on in your browser’s site settings, or pick on a map.':'Couldn’t find your location. Try again, or pick on a map.')}return}
+ if(i==='map'){$('pmap').hidden=false;psay('Tap the spot on the map.');const o=here||(known()[0]&&[known()[0].lat,known()[0].lon]);
+  if(!pmap){pmap=L.map('pmap');tiles(pmap);pmap.on('click',({latlng:l})=>{l=l.wrap();const nm=f.place?.name??'';ppin?ppin.setLatLng(l):ppin=L.marker(l,{icon:icon('',22)});ppin.addTo(pmap);f.place={name:nm,lat:+l.lat.toFixed(5),lon:+l.lng.toFixed(5)};$('places').hidden=true;$('namer').hidden=false;$('pname').value=nm;psay('Tap again to move it.');keep();autoAir()})}
+  ppin?.remove();pmap.invalidateSize();pmap.setView(o||[20,0],o?13:2);return}
+ const k=recent()[+i];if(k)set({name:k.name,lat:k.lat,lon:k.lon})};
+$('punset').onclick=()=>{f.place=null;placeUI();keep();if(!f.id)autoAir()};
+let map=null,pins=null,shown='';
+function drawMap(){const g=places().map(p=>({...p,list:p.list.filter(s=>pts.some(x=>x.id===s.id))})).filter(p=>p.list.length);$('map').hidden=!g.length;$('nomap').hidden=!!g.length;$('nomap').textContent=all.some(s=>s.lat!=null)?'No sessions with a place match these filters.':'Add a place to a session and it will show up here.';if(!g.length)return;
+ if(!map){map=L.map('map',{scrollWheelZoom:false});tiles(map);pins=L.layerGroup().addTo(map)}map.invalidateSize();pins.clearLayers();
+ for(const p of g){const el=document.createElement('div'),b=document.createElement('b'),w=p.list.map(s=>s.water).filter(x=>x!=null),n=p.list.length;b.textContent=p.name||'Unnamed place';el.append(b,`${n} session${n>1?'s':''}, longest ${mmss(Math.max(...p.list.map(s=>s.secs)))}${w.length?', coldest water '+deg(Math.min(...w)):''}`);L.marker([p.lat,p.lon],{icon:icon(n,30+Math.min(14,n)),title:p.name||'Unnamed place'}).bindPopup(el).addTo(pins)}
+ const k=g.map(p=>p.lat+','+p.lon).sort().join();if(k!==shown){shown=k;map.fitBounds(g.map(p=>[p.lat,p.lon]),{padding:[40,40],maxZoom:13})}}
+// ---- records: a dip is a record if none has lasted that long in water that cold or colder
+const WARM=60,counts=s=>s.kind!=='shower'&&s.water!=null&&s.water<WARM&&s.secs>0;
+function records(skip){const o=[];for(const s of all.filter(s=>counts(s)&&s.id!==skip).sort((a,b)=>a.water-b.water||b.secs-a.secs||a.at-b.at))if(!o.length||s.secs>o.at(-1).secs)o.push(s);return o}
+const toBeat=(w,skip)=>records(skip).filter(s=>s.water<=w).at(-1);
+function beat(){const v=$('water').value,w=v===''?null:toF(+v),el=$('beat');el.hidden=true;if(w==null||!(w>=25&&w<WARM)||f.kind==='shower')return;
+ const r=toBeat(w,f.id);el.textContent=r?'Record to beat: '+mmss(r.secs):'Your coldest yet. Any time is a record.';el.hidden=false}
+// ---- trends
+let ft='all',fr=90,sel=null,pts=[],geo=null;
+const RANGE=[['30','30 days'],['90','90 days'],['365','Year'],['0','All']];
+seg('ftype',[['all','All'],['plunge','Plunge'],['shower','Shower'],['lake','Lake']],'all',k=>{ft=k;sel=null;draw()});seg('frange',RANGE,'90',k=>{fr=+k;sel=null;draw()});
+const mark=(k,x,y,r,a='')=>k==='shower'?`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" ${a}/>`:k==='lake'?`<path d="M${x} ${y-r*1.25}l${r*1.25} ${r*2.2}h${-r*2.5}z" ${a}/>`:`<circle cx="${x}" cy="${y}" r="${r}" ${a}/>`;
+$('key').innerHTML=kinds.map(([k,l])=>`<span><svg viewBox="0 0 12 12" aria-hidden="true">${mark(k,6,6,4.5)}</svg>${l}</span>`).join('');
+function ticks(lo,hi){const r=hi-lo,st=[.25,.5,1,2,5,10,20,50,100].find(s=>r/s<=3.5)||200,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)o.push(+v.toFixed(2));return o}
+function trends(){
+ const from=fr?Date.now()-fr*864e5:0;pts=all.filter(s=>(ft==='all'||s.kind===ft)&&s.at>=from).reverse();
+ const W=$('chart').clientWidth||340,H=126,top=30,L=38,R=12,tot=(H+top)*(ft==='shower'?2:3)+26;$('chart').style.height=tot+'px';
+ const now=Date.now(),t0=fr?from:pts[0]?.at??now-30*864e5,span=Math.max(now-t0,864e5),X=t=>L+8+(t-t0)/span*(W-L-R-16);
+ const P=[['Time in, minutes','--time',s=>s.secs/60],['Water, °'+prefs.unit,'--water',s=>show(s.water)],['Feels like, °'+prefs.unit,'--air',s=>show(s.air)]].slice(0,ft==='shower'?2:3);
+ let h='';P.forEach(([l,c,v],i)=>{const y0=i*(H+top)+top,q=pts.filter(s=>v(s)!=null),vs=q.map(v);
+  let lo=vs.length?Math.min(...vs):i?30:0,hi=vs.length?Math.max(...vs):i?60:4;if(!i){lo=0;hi=Math.max(hi*1.1,1)}else{const p=Math.max((hi-lo)*.15,F()?4:2);lo-=p;hi+=p}
+  const Y=a=>y0+H-8-(a-lo)/(hi-lo)*(H-18);
+  h+=`<circle cx="6" cy="${y0-13}" r="5" fill="var(${c})"/><text class="t" x="18" y="${y0-8}">${l}</text>`;
+  for(const t of ticks(lo,hi))h+=`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end">${t}</text>`;
+  const z=F()?32:0;if(i===1&&vs.length&&z>lo&&z<hi)h+=`<line x1="${L}" x2="${W-R}" y1="${Y(z)}" y2="${Y(z)}" stroke="var(--dim)" stroke-dasharray="4 4"/>`+(q.length&&X(q[0].at)>L+70?`<text x="${L+4}" y="${Y(z)-5}">Freezing</text>`:'');
+  if(!q.length)h+=`<text x="${(W+L)/2}" y="${y0+H/2}" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:8px">${pts.length?'No temperatures logged here':i?'':'Log a session to start this chart'}</text>`;
+  if(q.length>1)h+=`<polyline fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" points="${q.map(s=>X(s.at).toFixed(1)+','+Y(v(s)).toFixed(1)).join(' ')}"/>`;
+  const r=q.length>60?3:4.5;h+=q.map(s=>mark(s.kind,+X(s.at).toFixed(1),+Y(v(s)).toFixed(1),r,`fill="var(${c})" stroke="var(--bg)" stroke-width="1.500"`)).join('')+`<g data-hi="${i}"></g>`;
+  P[i].push(Y)});
+ const yr=span>300*864e5,nt=W>560?5:3;for(let i=0;i<nt;i++){const t=t0+span*i/(nt-1);h+=`<text x="${X(t)}" y="${tot-6}" text-anchor="${i?i===nt-1?'end':'middle':'start'}">${esc(day(t,yr?{month:'short',year:'numeric'}:{month:'short',day:'numeric',year:'numeric'}))}</text>`}
+ $('chart').innerHTML=`<g id="hair"></g>`+h;geo={X,P,tot};pick(sel&&pts.some(s=>s.id===sel)?sel:pts.at(-1)?.id);
+ $('count').textContent=pts.length+' session'+(pts.length===1?'':'s');
+ const rs=records();$('recs').innerHTML=rs.map(s=>`<li><b>${mmss(s.secs)}</b><span>in ${deg(s.water)} water</span><small>${esc(day(s.at,{month:'short',day:'numeric',year:'numeric'}))}</small></li>`).join('');
+ $('rsay').textContent=(rs.length?'':'No records yet. ')+`A record is your longest time in water that cold or colder. Showers and water ${deg(WARM)} or warmer don’t count.`;drawMap()
+}
+function pick(id){sel=id;const s=pts.find(p=>p.id===id);if(!s){$('read').innerHTML='<strong>No sessions here yet</strong>Each one you save adds a point to all three charts.';return}
+ const x=geo.X(s.at);$('hair').innerHTML=`<line x1="${x}" x2="${x}" y1="24" y2="${geo.tot-24}" stroke="var(--dim)"/>`;
+ geo.P.forEach(([,c,v,Y],i)=>{const a=v(s);document.querySelector(`[data-hi="${i}"]`).innerHTML=a==null?'':mark(s.kind,x,Y(a),7,`fill="var(${c})" stroke="var(--ink)" stroke-width="2"`)});
+ $('read').innerHTML=`<strong>${esc(day(s.at,{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}, ${KIND[s.kind]}</strong>${mmss(s.secs)} in, water ${deg(s.water)}${airTxt(s)}${s.place?', '+esc(s.place):''}`}
+const airTxt=s=>s.kind==='shower'?'':s.wx?', feels-like temp on its way':', felt like '+deg(s.air)+(s.src==='weather'?' (weather)':'');
+const near=e=>{if(!pts.length)return;const x=e.clientX-$('chart').getBoundingClientRect().left;let b=pts[0];for(const p of pts)if(Math.abs(geo.X(p.at)-x)<Math.abs(geo.X(b.at)-x))b=p;if(b.id!==sel)pick(b.id)};
+$('chart').onpointerdown=$('chart').onpointermove=near;
+$('chart').onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||!pts.length)return;e.preventDefault();pick(pts[Math.max(0,Math.min(pts.length-1,pts.findIndex(p=>p.id===sel)+d))].id)};
+// ---- log list
+let cap=100;$('older').onclick=()=>{cap+=200;draw()};
+function list(){let m='',h='';for(const s of all.slice(0,cap)){const k=day(s.at,{month:'long',year:'numeric'});if(k!==m)h+=`<h2>${esc(m=k)}</h2>`;
+ h+=`<button class="it" data-id="${esc(s.id)}"><b>${mmss(s.secs)}</b><em>${KIND[s.kind]}</em><span>${esc(day(s.at,{weekday:'short',day:'numeric'}))}</span><small>Water ${deg(s.water)}${airTxt(s)}${s.place?'<br>'+esc(s.place):''}</small></button>`}
+ $('list').innerHTML=h||'<p>Nothing logged yet. Your sessions will show up here.</p>';$('older').hidden=all.length<=cap}
+$('list').onclick=e=>{const b=e.target.closest('.it'),s=b&&all.find(x=>x.id===b.dataset.id);if(s)edit(s)};
+function draw(){if(!$('add').hidden){hints();if(!f.place&&$('pmap').hidden)placeUI()}if(!$('trends').hidden)trends();if(!$('log').hidden){list();status();seg('unit',[['F','°F'],['C','°C']],prefs.unit,k=>{const v=['water','air'].map(x=>f['t_'+x]?toF(+f['t_'+x]):null);prefs.unit=k;['water','air'].forEach((x,i)=>{if(v[i]!=null)f['t_'+x]=String(show(v[i]))});fill();keep();savePrefs()})}}
+// ---- export and import
+$('csv').onclick=()=>{const q=v=>{v=String(v??'');if(/^[=+@-]/.test(v)&&isNaN(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'},u=prefs.unit,r=[['Date','Time','Type','Seconds','Duration','Water °'+u,'Feels like °'+u,'Feels like from','Place','Latitude','Longitude','ID'],...all.map(s=>[...local(s.at).split('T'),KIND[s.kind],s.secs,mmss(s.secs),show(s.water),show(s.air),s.src??'',s.place,s.lat,s.lon,s.id])];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+r.map(x=>x.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='cold-plunge-log.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('imp').onclick=()=>$('file').click();
+const csv=t=>{const o=[[]];let c='',q=false;for(let i=0;i<t.length;i++){const h=t[i];if(q){if(h==='"'){if(t[i+1]==='"'){c+='"';i++}else q=false}else c+=h}else if(h==='"')q=true;else if(h===','){o.at(-1).push(c);c=''}else if(h==='\n'){o.at(-1).push(c);c='';o.push([])}else if(h!=='\r')c+=h}o.at(-1).push(c);return o};
+$('file').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;const[h,...rs]=csv((await fl.text()).replace(/^\ufeff/,'')),col=n=>h.findIndex(x=>x.startsWith(n)||x.replace('Feels like','Air').startsWith(n)),[D,Ti,Ty,S,W,A,Af,P,La,Lo,Id]=['Date','Time','Type','Seconds','Water','Air °','Air from','Place','Latitude','Longitude','ID'].map(col);e.target.value='';
+ if([D,Ti,Ty,S].some(i=>i<0))return toast('That isn’t a file this app exported');let n=0;const C=/C$/.test(h[W]||''),v=(r,i)=>i<0||r[i]===''||r[i]==null||isNaN(r[i])?null:+r[i],tf=x=>x==null?null:C?x*1.8+32:x;
+ for(const r of rs){const at=new Date(r[D]+'T'+r[Ti]).getTime(),secs=v(r,S),k=kinds.find(([,l])=>l===r[Ty])?.[0];if(!isFinite(at)||!(secs>0)||!k)continue;let id=Id>=0&&/^[\w-]{4,40}$/.test(r[Id]||'')?r[Id]:null;if(id&&rows[id]||!id&&all.some(s=>s.kind===k&&s.secs===secs&&local(s.at)===local(at)))continue;id??=at.toString(36)+secs.toString(36)+k[0]+n;
+  const up=Date.now(),air=tf(v(r,A));rows[id]=clean(id,{kind:k,at,secs,water:tf(v(r,W)),air,src:r[Af]||(air==null?null:'me'),place:P<0?'':r[P],lat:v(r,La),lon:v(r,Lo),upd:up});dirty[id]=up+Math.random();n++}
+ store();merge();status();later();toast(n?n+' session'+(n>1?'s':'')+' imported':'Nothing new in that file')};
+// ---- Google Sheet connection
+const okUrl=u=>/^https:\/\/script\.google\.com\/(a\/)?(macros\/)([\w.-]+\/)?s\/[\w-]+\/exec$/.test(u);
+async function connect(c){if(!okUrl(c.u))throw Error('The web app URL should start with https://script.google.com and end in /exec.');if(!c.k)throw Error('Paste the connection key too.');await call(c,[],[]).catch(e=>{throw e.message==='offline'?Error('You’re offline. Try again when you have a signal.'):e});conn=c;put('conn',c);for(const i in rows)dirty[i]??=1;store();serr='';await sync()}
+$('cform').onsubmit=async e=>{e.preventDefault();const m=t=>{$('cerr').textContent=t;$('cerr').hidden=!t};m('Connecting…');try{await connect({u:$('curl').value.trim(),k:$('ckey').value.trim()});m('');$('curl').value=$('ckey').value=''}catch(x){m(x.message)}};
+$('snow').onclick=sync;$('cut').onclick=()=>{const c=conn;conn=null;put('conn',null);status();toast('Disconnected',()=>{conn=c;put('conn',c);status()})};
+const b64=s=>btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+$('qr').onclick=()=>{const q=qrcode(0,'M');q.addData(location.origin+location.pathname+'#connect='+b64(JSON.stringify(conn)));q.make();$('qrpic').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true});$('qrbox').hidden=false;$('qrbox').scrollIntoView({block:'center'})};
+function link(){const m=location.hash.match(/^#connect=([\w-]+)$/);if(!m)return;history.replaceState(null,'',location.pathname);let c;try{c=JSON.parse(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')))}catch{return}if(!okUrl(c?.u)||typeof c.k!=='string')return;
+ view('add');$('add').scrollTop=0;$('ask').hidden=false;$('askno').onclick=()=>$('ask').hidden=true;$('askyes').onclick=async()=>{$('askyes').textContent='Connecting…';try{await connect({u:c.u,k:c.k});$('ask').hidden=true;toast('Connected to your Sheet')}catch(x){toast(x.message)}$('askyes').textContent='Connect'}}
+addEventListener('hashchange',link);
+// ---- the host's badge sits over the bottom corner; keep the tabs above it while it shows
+const fit=()=>{const r=$('nl-badge-frame')?.getBoundingClientRect(),h=r&&r.width&&r.height&&r.height<120?Math.max(0,innerHeight-r.top):r?.height?null:0;if(h!=null)document.documentElement.style.setProperty('--badge',h+'px')};
+const bro=new ResizeObserver(fit);new MutationObserver(()=>{const b=$('nl-badge-frame');if(b)bro.observe(b);fit()}).observe(document.body,{childList:true});addEventListener('resize',fit);
+// ---- install and offline
+let ip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();ip=e;$('install').hidden=false});addEventListener('appinstalled',()=>$('install').hidden=true);
+$('install').onclick=async()=>{const p=ip;ip=null;$('install').hidden=true;await p?.prompt()};
+navigator.serviceWorker?.register('sw.js',{updateViaCache:'none'}).catch(()=>{});navigator.storage?.persist?.().catch(()=>{});
+let t='';for(let x=6;x<800;x+=13+(x*7)%17){if(x>330&&x<450)continue;const h=26+(x*13)%30,y=132+(x*5)%7;t+=`M${x} ${y-h}l7 ${h*.4}h-3l6 ${h*.35}h-4l5 ${h*.25}h-22l5 ${-h*.25}h-4l6 ${-h*.35}h-3z`}$('trees').setAttribute('d',t);
+const ro=new ResizeObserver(()=>{if(!$('trends').hidden)trends()});ro.observe($('trends'));
+merge();fill();view('add');status();link();autoAir();sync();
+}</script></body></html>
