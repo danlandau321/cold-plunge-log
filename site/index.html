@@ -92,7 +92,9 @@ input[type=datetime-local]{-webkit-appearance:none;appearance:none}
 <style>
 #recs{list-style:none;margin:0;padding:0}#recs li{display:grid;grid-template-columns:74px 1fr auto;gap:12px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}#recs b{font-size:26px;line-height:1.1;font-weight:800}#recs small{font-size:15px;color:var(--dim)}
 #read{background:var(--soft);border-radius:14px;padding:10px 14px;margin:14px 0 6px;min-height:68px}#read strong{display:block}
-#chart{display:block;width:100%;touch-action:pan-y;cursor:crosshair}#chart text{fill:var(--dim);font-size:13px}#chart .t{fill:var(--ink);font-size:16px;font-weight:600}
+#plot{display:grid;grid-template-columns:36px 1fr 36px;position:relative}#plot svg{display:block}#scr{overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}#chart{touch-action:pan-x pan-y;cursor:crosshair}#plot text{fill:var(--dim);font-size:13px}#plot .m{fill:var(--time);font-weight:600}
+#frz{position:absolute;left:42px;font-size:13px;color:var(--dim);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 3px var(--bg);pointer-events:none}
+#lines{color:var(--ink);font-weight:600;margin:14px 0 4px}#lines i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}#lines small{font-weight:400;color:var(--dim);font-size:inherit}
 .key{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--dim);font-size:15px;margin:8px 0}.key svg{width:12px;height:12px;margin-right:6px;fill:var(--dim)}
 .f{display:grid;gap:8px;margin-top:20px}
 </style>
@@ -100,7 +102,9 @@ input[type=datetime-local]{-webkit-appearance:none;appearance:none}
  <h1>Graph</h1>
  <div class="f"><div class="seg" id="ftype" role="group" aria-label="Filter by type"></div><div class="seg" id="frange" role="group" aria-label="Time range"></div></div>
  <div id="read" aria-live="polite"></div>
- <svg id="chart" tabindex="0" role="img" aria-label="Time in the cold, water temperature and feels-like air temperature for each session. Use the left and right arrow keys to move between sessions. Every value is also in History."></svg>
+ <div class="key" id="lines"></div>
+ <div id="plot"><svg id="axl" aria-hidden="true"></svg><div id="scr"><svg id="chart" tabindex="0" role="img" aria-label="One chart with a line each for time in the cold, water temperature and feels-like air temperature. Use the left and right arrow keys to move between sessions. Every value is also in History."></svg></div><svg id="axr" aria-hidden="true"></svg><span id="frz" hidden>Freezing</span></div>
+ <p class="hint" id="swipe" hidden>Swipe the chart sideways to see earlier sessions.</p>
  <div class="key" id="key"></div>
  <p class="hint" id="count"></p>
  <h2>Records</h2><ul id="recs"></ul><p class="hint" id="rsay"></p>
@@ -269,36 +273,43 @@ const RANGE=[['30','30 days'],['90','90 days'],['365','Year'],['0','All']];
 seg('ftype',[['all','All'],['plunge','Plunge'],['shower','Shower'],['lake','Lake']],'all',k=>{ft=k;sel=null;draw()});seg('frange',RANGE,'90',k=>{fr=+k;sel=null;draw()});
 const mark=(k,x,y,r,a='')=>k==='shower'?`<rect x="${x-r}" y="${y-r}" width="${2*r}" height="${2*r}" ${a}/>`:k==='lake'?`<path d="M${x} ${y-r*1.25}l${r*1.25} ${r*2.2}h${-r*2.5}z" ${a}/>`:`<circle cx="${x}" cy="${y}" r="${r}" ${a}/>`;
 $('key').innerHTML=kinds.map(([k,l])=>`<span><svg viewBox="0 0 12 12" aria-hidden="true">${mark(k,6,6,4.5)}</svg>${l}</span>`).join('');
-function ticks(lo,hi){const r=hi-lo,st=[.25,.5,1,2,5,10,20,50,100].find(s=>r/s<=3.5)||200,o=[];for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)o.push(+v.toFixed(2));return o}
 function trends(){
  const from=fr?Date.now()-fr*864e5:0;pts=all.filter(s=>(ft==='all'||s.kind===ft)&&s.at>=from).reverse();
- const W=$('chart').clientWidth||340,H=126,top=30,L=38,R=12,tot=(H+top)*(ft==='shower'?2:3)+26;$('chart').style.height=tot+'px';
- const now=Date.now(),t0=fr?from:pts[0]?.at??now-30*864e5,span=Math.max(now-t0,864e5),X=t=>L+8+(t-t0)/span*(W-L-R-16);
- const P=[['Time in, minutes','--time',s=>s.secs/60],['Water, °'+prefs.unit,'--water',s=>show(s.water)],['Feels like, °'+prefs.unit,'--air',s=>show(s.air)]].slice(0,ft==='shower'?2:3);
- let h='';P.forEach(([l,c,v],i)=>{const y0=i*(H+top)+top,q=pts.filter(s=>v(s)!=null),vs=q.map(v);
-  let lo=vs.length?Math.min(...vs):i?30:0,hi=vs.length?Math.max(...vs):i?60:4;if(!i){lo=0;hi=Math.max(hi*1.1,1)}else{const p=Math.max((hi-lo)*.15,F()?4:2);lo-=p;hi+=p}
-  const Y=a=>y0+H-8-(a-lo)/(hi-lo)*(H-18);
-  h+=`<circle cx="6" cy="${y0-13}" r="5" fill="var(${c})"/><text class="t" x="18" y="${y0-8}">${l}</text>`;
-  for(const t of ticks(lo,hi))h+=`<line x1="${L}" x2="${W-R}" y1="${Y(t)}" y2="${Y(t)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(t)+4}" text-anchor="end">${t}</text>`;
-  const z=F()?32:0;if(i===1&&vs.length&&z>lo&&z<hi)h+=`<line x1="${L}" x2="${W-R}" y1="${Y(z)}" y2="${Y(z)}" stroke="var(--dim)" stroke-dasharray="4 4"/>`+(q.length&&X(q[0].at)>L+70?`<text x="${L+4}" y="${Y(z)-5}">Freezing</text>`:'');
-  if(!q.length)h+=`<text x="${(W+L)/2}" y="${y0+H/2}" text-anchor="middle" style="paint-order:stroke;stroke:var(--bg);stroke-width:8px">${pts.length?'No temperatures logged here':i?'':'Log a session to start this chart'}</text>`;
-  if(q.length>1)h+=`<polyline fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" points="${q.map(s=>X(s.at).toFixed(1)+','+Y(v(s)).toFixed(1)).join(' ')}"/>`;
-  const r=q.length>60?3:4.5;h+=q.map(s=>mark(s.kind,+X(s.at).toFixed(1),+Y(v(s)).toFixed(1),r,`fill="var(${c})" stroke="var(--bg)" stroke-width="1.500"`)).join('')+`<g data-hi="${i}"></g>`;
-  P[i].push(Y)});
- const yr=span>300*864e5,nt=W>560?5:3;for(let i=0;i<nt;i++){const t=t0+span*i/(nt-1);h+=`<text x="${X(t)}" y="${tot-6}" text-anchor="${i?i===nt-1?'end':'middle':'start'}">${esc(day(t,yr?{month:'short',year:'numeric'}:{month:'short',day:'numeric',year:'numeric'}))}</text>`}
- $('chart').innerHTML=`<g id="hair"></g>`+h;geo={X,P,tot};pick(sel&&pts.some(s=>s.id===sel)?sel:pts.at(-1)?.id);
+ const vw=$('scr').clientWidth||280,tot=494,top=14,bot=tot-28,N=6,u='°'+prefs.unit;
+ const now=Date.now(),t0=fr?from:pts[0]?.at??now-30*864e5,span=Math.max(now-t0,864e5);
+ // sessions that sit close together get room: the chart grows wider than the screen and scrolls sideways
+ const gaps=pts.slice(1).map((s,i)=>s.at-pts[i].at).sort((a,b)=>a-b),med=gaps.length?Math.max(gaps[gaps.length>>1],36e5):0;
+ const W=Math.round(Math.max(vw,med?Math.min(span/med*26+24,vw*8):0)),X=t=>12+(t-t0)/span*(W-24);
+ // one chart, three lines: minutes read off the left scale, both temperatures off the right
+ const S=[['--time',s=>s.secs/60,'Time in','minutes, left scale'],['--water',s=>show(s.water),'Water',u+', right scale'],['--air',s=>show(s.air),'Feels like',u+', right scale']].slice(0,ft==='shower'?2:3);
+ $('lines').innerHTML=S.map(([c,,l,n])=>`<span><i style="background:var(${c})"></i>${l} <small>(${n})</small></span>`).join('');
+ const mins=pts.map(S[0][1]),degs=pts.flatMap(s=>S.slice(1).map(([,v])=>v(s))).filter(x=>x!=null);
+ const ms=[.25,.5,.75,1,1.5,2,2.5,3,4,5,7.5,10,15,20,30,40].find(s=>s*N>=Math.max(...mins,1)*1.03)||60;
+ const lo=degs.length?Math.min(...degs):F()?32:0,hi=degs.length?Math.max(...degs):F()?60:15,need=s=>Math.ceil((hi+.01)/s)-Math.floor((lo-.01)/s);
+ const ds=[1,2,5,10,20,25,50].find(s=>need(s)<=N)||100,d0=(Math.floor((lo-.01)/ds)-Math.floor((N-need(ds))/2))*ds;
+ const Y=[a=>bot-a/(ms*N)*(bot-top),a=>bot-(a-d0)/(ds*N)*(bot-top)];
+ let h='',l='',r='';for(let k=0;k<=N;k++){const y=bot-k*(bot-top)/N;h+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/>`;l+=`<text class="m" x="30" y="${y+4}" text-anchor="end">${+(ms*k).toFixed(2)}</text>`;r+=`<text x="6" y="${y+4}">${+(d0+ds*k).toFixed(2)}°</text>`}
+ const z=F()?32:0,fz=degs.length>0&&z>d0&&z<d0+ds*N;if(fz)h+=`<line x1="0" x2="${W}" y1="${Y[1](z)}" y2="${Y[1](z)}" stroke="var(--dim)" stroke-dasharray="4 4"/>`;$('frz').hidden=!fz;$('frz').style.top=Y[1](z)-19+'px';
+ if(!pts.length)h+=`<text x="${W/2}" y="${(top+bot)/2}" text-anchor="middle">${all.length?'No sessions match these filters':'Log a session to start this chart'}</text>`;
+ const Q=S.map(([c,v],i)=>[c,v,Y[i?1:0],pts.filter(s=>v(s)!=null)]),rad=pts.length>1&&(W-24)/pts.length<9?3:4.5;
+ for(const[c,v,y,q]of Q)if(q.length>1)h+=`<polyline fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round" points="${q.map(s=>X(s.at).toFixed(1)+','+y(v(s)).toFixed(1)).join(' ')}"/>`;
+ Q.forEach(([c,v,y,q],i)=>{h+=q.map(s=>mark(s.kind,+X(s.at).toFixed(1),+y(v(s)).toFixed(1),rad,`fill="var(${c})" stroke="var(--bg)" stroke-width="1.500"`)).join('')+`<g data-hi="${i}"></g>`});
+ const yr=span>300*864e5,nt=Math.max(3,Math.round(W/150));for(let i=0;i<nt;i++){const t=t0+span*i/(nt-1);h+=`<text x="${X(t)}" y="${tot-6}" text-anchor="${i?i===nt-1?'end':'middle':'start'}">${esc(day(t,yr?{month:'short',year:'numeric'}:{month:'short',day:'numeric',year:'numeric'}))}</text>`}
+ for(const[i,w,x]of[['chart',W,`<g id="hair"></g>`+h],['axl',36,l],['axr',36,r]]){const e=$(i);e.setAttribute('width',w);e.setAttribute('height',tot);e.innerHTML=x}
+ $('swipe').hidden=W<=vw;geo={X,Q,tot,vw};const key=ft+fr+W,id=sel&&pts.some(s=>s.id===sel)?sel:pts.at(-1)?.id;pick(id,key!==drawn||id!==seen);drawn=key;
  $('count').textContent=pts.length+' session'+(pts.length===1?'':'s');
  const rs=records();$('recs').innerHTML=rs.map(s=>`<li><b>${mmss(s.secs)}</b><span>in ${deg(s.water)} water</span><small>${esc(day(s.at,{month:'short',day:'numeric',year:'numeric'}))}</small></li>`).join('');
  $('rsay').textContent=(rs.length?'':'No records yet. ')+`A record is your longest time in water that cold or colder. Showers and water ${deg(WARM)} or warmer don’t count.`;drawMap()
 }
-function pick(id){sel=id;const s=pts.find(p=>p.id===id);if(!s){$('read').innerHTML='<strong>No sessions here yet</strong>Each one you save adds a point to all three charts.';return}
- const x=geo.X(s.at);$('hair').innerHTML=`<line x1="${x}" x2="${x}" y1="24" y2="${geo.tot-24}" stroke="var(--dim)"/>`;
- geo.P.forEach(([,c,v,Y],i)=>{const a=v(s);document.querySelector(`[data-hi="${i}"]`).innerHTML=a==null?'':mark(s.kind,x,Y(a),7,`fill="var(${c})" stroke="var(--ink)" stroke-width="2"`)});
+let drawn='',seen=null;
+function pick(id,go){sel=seen=id;const s=pts.find(p=>p.id===id);if(!s){$('read').innerHTML='<strong>No sessions here yet</strong>Each one you save adds a point to every line.';return}
+ const x=geo.X(s.at);$('hair').innerHTML=`<line x1="${x}" x2="${x}" y1="8" y2="${geo.tot-24}" stroke="var(--dim)"/>`;if(go)$('scr').scrollLeft=x-geo.vw/2;
+ geo.Q.forEach(([c,v,Y],i)=>{const a=v(s);document.querySelector(`[data-hi="${i}"]`).innerHTML=a==null?'':mark(s.kind,x,Y(a),7,`fill="var(${c})" stroke="var(--ink)" stroke-width="2"`)});
  $('read').innerHTML=`<strong>${esc(day(s.at,{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}, ${KIND[s.kind]}</strong>${mmss(s.secs)} in, water ${deg(s.water)}${airTxt(s)}${s.place?', '+esc(s.place):''}`}
 const airTxt=s=>s.kind==='shower'?'':s.wx?', feels-like temp on its way':', felt like '+deg(s.air)+(s.src==='weather'?' (weather)':'');
 const near=e=>{if(!pts.length)return;const x=e.clientX-$('chart').getBoundingClientRect().left;let b=pts[0];for(const p of pts)if(Math.abs(geo.X(p.at)-x)<Math.abs(geo.X(b.at)-x))b=p;if(b.id!==sel)pick(b.id)};
-$('chart').onpointerdown=$('chart').onpointermove=near;
-$('chart').onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||!pts.length)return;e.preventDefault();pick(pts[Math.max(0,Math.min(pts.length-1,pts.findIndex(p=>p.id===sel)+d))].id)};
+$('chart').onpointerdown=$('chart').onpointermove=e=>{if(e.type==='pointerdown'||e.pointerType==='mouse')near(e)};
+$('chart').onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(!d||!pts.length)return;e.preventDefault();pick(pts[Math.max(0,Math.min(pts.length-1,pts.findIndex(p=>p.id===sel)+d))].id,true)};
 // ---- log list
 let cap=100;$('older').onclick=()=>{cap+=200;draw()};
 function list(){let m='',h='';for(const s of all.slice(0,cap)){const k=day(s.at,{month:'long',year:'numeric'});if(k!==m)h+=`<h2>${esc(m=k)}</h2>`;

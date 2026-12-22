@@ -6,7 +6,7 @@ A small phone app for logging cold plunges, cold showers and lake dips. You type
 
 <p>
   <img src="screenshots/add.png" width="32%" alt="The Add screen: type of session, time in the cold, water temperature, feels-like temperature and an optional place">
-  <img src="screenshots/graph.png" width="32%" alt="The Graph screen: three charts showing time in, water temperature and feels-like temperature for each session">
+  <img src="screenshots/graph.png" width="32%" alt="The Graph screen: one chart with a line each for time in, water temperature and feels-like temperature">
   <img src="screenshots/records.png" width="32%" alt="The Records list and a map of where the sessions happened">
 </p>
 
